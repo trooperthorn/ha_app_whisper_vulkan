@@ -1,0 +1,29 @@
+name: Validate and build
+# The container job (image build and smoke runs) runs only on GitHub: job
+# containers here have no Docker socket.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its outdated run. Every other run gets its
+# own group.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: https://github.com/actions/checkout@v4
+      - uses: https://github.com/actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r whisper_vulkan/requirements.txt pytest==8.4.2 pyyaml==6.0.3
+      - run: python -m pytest -q
+      - run: python -c "import yaml; c=yaml.safe_load(open('whisper_vulkan/config.yaml')); assert set(c['options']) == set(c['schema']); assert c['video'] and c['arch'] == ['amd64']"
